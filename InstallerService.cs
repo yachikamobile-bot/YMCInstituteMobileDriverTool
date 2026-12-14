@@ -52,6 +52,21 @@ internal sealed class InstallerService
                 reportStatus("Google USB driver installation finished.");
                 break;
             }
+            case PackageAction.UpstreamMsiInstaller:
+            {
+                var installer = await DownloadAsync(
+                    package.DownloadUrls[0],
+                    Path.GetFileName(package.DownloadUrls[0].LocalPath),
+                    reportStatus);
+                reportStatus("Checking the USB Dk installer signature...");
+                await VerifyAuthenticodeSignatureAsync(installer);
+                reportStatus("Starting the verified USB Dk installer...");
+                await RunElevatedAsync(
+                    Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
+                    $"/i \"{installer}\" /passive /norestart");
+                reportStatus("USB Dk installation finished.");
+                break;
+            }
             case PackageAction.MicrosoftRuntimeBundle:
             {
                 foreach (var uri in package.DownloadUrls)
@@ -61,7 +76,7 @@ internal sealed class InstallerService
                         Path.GetFileName(uri.LocalPath),
                         reportStatus);
                     reportStatus("Verifying Microsoft's digital signature...");
-                    await VerifyMicrosoftSignatureAsync(installer);
+                    await VerifyAuthenticodeSignatureAsync(installer, "Microsoft Corporation");
                     reportStatus($"Installing Microsoft runtime ({Path.GetFileName(uri.LocalPath)})...");
                     await RunElevatedAsync(installer, "/install /quiet /norestart");
                 }
@@ -72,16 +87,6 @@ internal sealed class InstallerService
             default:
                 throw new InvalidOperationException("This package is not supported for automatic installation.");
         }
-    }
-
-    public void OpenSupportPage(DriverPackage package)
-    {
-        if (package.SupportUrl is null || package.SupportUrl.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new InvalidOperationException("No verified support page is available for this package.");
-        }
-
-        Process.Start(new ProcessStartInfo(package.SupportUrl.AbsoluteUri) { UseShellExecute = true });
     }
 
     public void OpenWorkingFolder()
@@ -113,11 +118,14 @@ internal sealed class InstallerService
         return path;
     }
 
-    private static async Task VerifyMicrosoftSignatureAsync(string path)
+    private static async Task VerifyAuthenticodeSignatureAsync(string path, string? requiredPublisher = null)
     {
         var escapedPath = path.Replace("'", "''", StringComparison.Ordinal);
+        var publisherCheck = requiredPublisher is null
+            ? string.Empty
+            : $" -or $sig.SignerCertificate.Subject -notmatch '{requiredPublisher}'";
         var script = $"$sig = Get-AuthenticodeSignature -LiteralPath '{escapedPath}'; " +
-                     "if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { exit 1 }";
+                     $"if ($sig.Status -ne 'Valid'{publisherCheck}) {{ exit 1 }}";
         var encodedScript = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         var startInfo = new ProcessStartInfo("powershell.exe")
         {
@@ -149,7 +157,7 @@ internal sealed class InstallerService
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start {Path.GetFileName(executable)}.");
         await process.WaitForExitAsync();
-        if (process.ExitCode != 0)
+        if (process.ExitCode != 0 && process.ExitCode != 3010)
         {
             throw new InvalidOperationException(
                 $"{Path.GetFileName(executable)} exited with code {process.ExitCode}.");

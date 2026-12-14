@@ -172,17 +172,17 @@ internal sealed class MainForm : Form
 
         var canPerform = package.Action is PackageAction.PlatformTools
             or PackageAction.GoogleUsbDriver
-            or PackageAction.MicrosoftRuntimeBundle
-            || package.SupportUrl is not null;
+            or PackageAction.UpstreamMsiInstaller
+            or PackageAction.MicrosoftRuntimeBundle;
 
         var button = new Button
         {
             Text = package.Action switch
             {
-                PackageAction.PlatformTools or PackageAction.GoogleUsbDriver or PackageAction.MicrosoftRuntimeBundle
+                PackageAction.PlatformTools or PackageAction.GoogleUsbDriver
+                    or PackageAction.UpstreamMsiInstaller or PackageAction.MicrosoftRuntimeBundle
                     => "Download & Install",
-                PackageAction.VendorPage => "Official Source",
-                _ => "Manual Only"
+                _ => "Unavailable"
             },
             Size = new Size(132, 28),
             Location = new Point(card.Width - 144, 16),
@@ -196,13 +196,10 @@ internal sealed class MainForm : Form
         button.FlatAppearance.BorderSize = 0;
         button.Tag = canPerform;
         if (package.Action is PackageAction.PlatformTools or PackageAction.GoogleUsbDriver
+            or PackageAction.UpstreamMsiInstaller
             or PackageAction.MicrosoftRuntimeBundle)
         {
             button.Click += async (_, _) => await InstallOneAsync(package);
-        }
-        else if (package.SupportUrl is not null)
-        {
-            button.Click += (_, _) => OpenSupportPage(package);
         }
 
         card.Controls.Add(button);
@@ -258,8 +255,8 @@ internal sealed class MainForm : Form
     private async Task InstallEssentialsAsync()
     {
         var confirmation = MessageBox.Show(
-            "The supported one-click setup downloads Google ADB/platform-tools and Microsoft's signed " +
-            "Visual C++ runtimes. Other rows open official vendor pages or need a model-specific package. Continue?",
+            "The supported one-click setup downloads Google ADB/platform-tools, USB Dk, and Microsoft's signed " +
+            "Visual C++ runtimes. Unsupported packages stay disabled; no vendor websites will be opened. Continue?",
             "Confirm supported installs",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
@@ -318,18 +315,6 @@ internal sealed class MainForm : Form
         finally
         {
             SetBusy(false);
-        }
-    }
-
-    private void OpenSupportPage(DriverPackage package)
-    {
-        try
-        {
-            _installer.OpenSupportPage(package);
-        }
-        catch (Exception exception)
-        {
-            MessageBox.Show(exception.Message, "Could not open source", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

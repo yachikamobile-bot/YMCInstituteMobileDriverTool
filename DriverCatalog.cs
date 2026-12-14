@@ -7,7 +7,7 @@ internal enum PackageAction
     PlatformTools,
     GoogleUsbDriver,
     MicrosoftRuntimeBundle,
-    VendorPage,
+    UpstreamMsiInstaller,
     ManualOnly
 }
 
@@ -17,8 +17,7 @@ internal sealed record DriverPackage(
     string IconText,
     Color IconColor,
     PackageAction Action,
-    IReadOnlyList<Uri>? DownloadUrls = null,
-    Uri? SupportUrl = null);
+    IReadOnlyList<Uri>? DownloadUrls = null);
 
 internal static class DriverCatalog
 {
@@ -26,32 +25,28 @@ internal static class DriverCatalog
     [
         new(
             "Vivo USB Driver",
-            "vivo USB driver • official support page",
+            "Direct verified installer unavailable • no website will be opened",
             "V",
             Color.FromArgb(36, 119, 238),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://www.vivo.com/en/support")),
+            PackageAction.ManualOnly),
         new(
             "Samsung Android USB Driver",
-            "Samsung Android USB driver • official download page",
+            "Direct verified installer unavailable • no website will be opened",
             "S",
             Color.FromArgb(45, 122, 240),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://developer.samsung.com/android-usb-driver")),
+            PackageAction.ManualOnly),
         new(
             "OPPO MTK / Qualcomm USB Driver",
-            "Model-specific OPPO USB package • official support page",
+            "Model-specific direct installer not verified • no website will be opened",
             "O",
             Color.FromArgb(33, 190, 135),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://support.oppo.com/")),
+            PackageAction.ManualOnly),
         new(
             "libusb-win32",
-            "Upstream project • review package and signing before install",
+            "No verified signed direct installer configured • no website will be opened",
             "USB",
             Color.FromArgb(224, 158, 47),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://sourceforge.net/projects/libusb-win32/")),
+            PackageAction.ManualOnly),
         new(
             "SPD Spreadtrum Driver 77xx",
             "No universal official package verified • exact model required",
@@ -64,8 +59,7 @@ internal static class DriverCatalog
             "ADB",
             Color.FromArgb(38, 190, 109),
             PackageAction.GoogleUsbDriver,
-            [new Uri("https://dl.google.com/android/repository/usb_driver_r13-windows.zip")],
-            new Uri("https://developer.android.com/studio/run/win-usb")),
+            [new Uri("https://dl.google.com/android/repository/usb_driver_r13-windows.zip")]),
         new(
             "Minimal ADB Fastboot",
             "Google platform-tools alternative • official ADB and Fastboot",
@@ -75,18 +69,17 @@ internal static class DriverCatalog
             [new Uri("https://dl.google.com/android/repository/platform-tools-latest-windows.zip")]),
         new(
             "USB DK",
-            "Upstream releases • review release and package signing",
+            "Upstream release • downloads in-app and checks Authenticode before install",
             "DK",
             Color.FromArgb(34, 183, 212),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://github.com/daynix/UsbDk/releases")),
+            PackageAction.UpstreamMsiInstaller,
+            [new Uri("https://github.com/daynix/UsbDk/releases/download/v1.00-22/UsbDk_1.0.22_x64.msi")]),
         new(
             "Huawei USB Driver",
-            "Huawei USB software • official support page",
+            "Direct verified installer unavailable • no website will be opened",
             "H",
             Color.FromArgb(240, 76, 80),
-            PackageAction.VendorPage,
-            SupportUrl: new Uri("https://consumer.huawei.com/en/support/")),
+            PackageAction.ManualOnly),
         new(
             "Visual C++ Runtimes All-in-One",
             "Microsoft Visual C++ runtimes • x64 and x86",
@@ -102,13 +95,36 @@ internal static class DriverCatalog
     public static IReadOnlyList<DriverPackage> SupportedEssentials =>
         Packages.Where(package => package.Action is PackageAction.PlatformTools
             or PackageAction.GoogleUsbDriver
+            or PackageAction.UpstreamMsiInstaller
             or PackageAction.MicrosoftRuntimeBundle).ToArray();
 
-    public static bool IsTrustedHost(Uri uri) =>
-        uri.Scheme == Uri.UriSchemeHttps &&
-        uri.Host is "dl.google.com" or "aka.ms";
+    public static bool IsTrustedHost(Uri uri)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        return uri.Host switch
+        {
+            "dl.google.com" =>
+                uri.AbsolutePath is "/android/repository/platform-tools-latest-windows.zip"
+                    or "/android/repository/usb_driver_r13-windows.zip",
+            "aka.ms" =>
+                uri.AbsolutePath is "/vs/17/release/vc_redist.x64.exe"
+                    or "/vs/17/release/vc_redist.x86.exe",
+            "github.com" =>
+                uri.AbsolutePath == "/daynix/UsbDk/releases/download/v1.00-22/UsbDk_1.0.22_x64.msi",
+            _ => false
+        };
+    }
 
     public static bool IsApprovedRedirectHost(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttps &&
-        uri.Host is "dl.google.com" or "aka.ms" or "download.visualstudio.microsoft.com" or "download.microsoft.com";
+        uri.Host is "dl.google.com"
+            or "aka.ms"
+            or "download.visualstudio.microsoft.com"
+            or "download.microsoft.com"
+            or "github.com"
+            or "release-assets.githubusercontent.com";
 }
