@@ -2,6 +2,14 @@
 
 A Windows desktop utility for Android USB drivers, ADB/Fastboot tools, and Microsoft Visual C++ runtimes.
 
+## Download
+
+[Download the Windows x64 ZIP](https://github.com/yachikamobile-bot/YMCInstituteMobileDriverTool/raw/refs/heads/main/downloads/YMCInstituteDriverToolkit-win-x64.zip), then extract it and run `YMCInstituteDriverTool.exe`.
+
+SHA-256: `abfba183f9ef8528b4b83f1bd06d95b9f57ceb3770aa11b1866094b109df962d`
+
+The executable is not code-signed. Review the source before running it; Windows may show security or administrator prompts.
+
 ## What it can install automatically
 
 - Google Android USB driver. Windows `pnputil` validates the driver package when adding it to the driver store.
