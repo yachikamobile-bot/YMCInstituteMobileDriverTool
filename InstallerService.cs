@@ -19,7 +19,8 @@ internal sealed class InstallerService
 
     public async Task InstallAsync(DriverPackage package, Action<string> reportStatus)
     {
-        if (package.DownloadUrl is null || !DriverCatalog.IsTrustedHost(package.DownloadUrl))
+        if (package.DownloadUrls is not { Count: > 0 } ||
+            package.DownloadUrls.Any(uri => !DriverCatalog.IsTrustedHost(uri)))
         {
             throw new InvalidOperationException("This package does not have an approved direct download source.");
         }
@@ -30,7 +31,7 @@ internal sealed class InstallerService
         {
             case PackageAction.PlatformTools:
             {
-                var archive = await DownloadAsync(package.DownloadUrl, "platform-tools.zip", reportStatus);
+                var archive = await DownloadAsync(package.DownloadUrls[0], "platform-tools.zip", reportStatus);
                 var destination = Path.Combine(_workingDirectory, $"platform-tools-{DateTime.UtcNow:yyyyMMddHHmmss}");
                 Directory.CreateDirectory(destination);
                 ZipFile.ExtractToDirectory(archive, destination);
@@ -39,7 +40,7 @@ internal sealed class InstallerService
             }
             case PackageAction.GoogleUsbDriver:
             {
-                var archive = await DownloadAsync(package.DownloadUrl, "google-usb-driver.zip", reportStatus);
+                var archive = await DownloadAsync(package.DownloadUrls[0], "google-usb-driver.zip", reportStatus);
                 var destination = Path.Combine(_workingDirectory, $"google-usb-driver-{DateTime.UtcNow:yyyyMMddHHmmss}");
                 Directory.CreateDirectory(destination);
                 ZipFile.ExtractToDirectory(archive, destination);
@@ -51,14 +52,21 @@ internal sealed class InstallerService
                 reportStatus("Google USB driver installation finished.");
                 break;
             }
-            case PackageAction.MicrosoftRuntime:
+            case PackageAction.MicrosoftRuntimeBundle:
             {
-                var installer = await DownloadAsync(package.DownloadUrl, "vc_redist.exe", reportStatus);
-                reportStatus("Verifying Microsoft's digital signature...");
-                await VerifyMicrosoftSignatureAsync(installer);
-                reportStatus("Starting the Microsoft runtime installer...");
-                await RunElevatedAsync(installer, "/install /quiet /norestart");
-                reportStatus("Microsoft Visual C++ Runtime installation finished.");
+                foreach (var uri in package.DownloadUrls)
+                {
+                    var installer = await DownloadAsync(
+                        uri,
+                        Path.GetFileName(uri.LocalPath),
+                        reportStatus);
+                    reportStatus("Verifying Microsoft's digital signature...");
+                    await VerifyMicrosoftSignatureAsync(installer);
+                    reportStatus($"Installing Microsoft runtime ({Path.GetFileName(uri.LocalPath)})...");
+                    await RunElevatedAsync(installer, "/install /quiet /norestart");
+                }
+
+                reportStatus("Microsoft Visual C++ runtimes installed.");
                 break;
             }
             default:
@@ -74,6 +82,12 @@ internal sealed class InstallerService
         }
 
         Process.Start(new ProcessStartInfo(package.SupportUrl.AbsoluteUri) { UseShellExecute = true });
+    }
+
+    public void OpenWorkingFolder()
+    {
+        Directory.CreateDirectory(_workingDirectory);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_workingDirectory}\"") { UseShellExecute = true });
     }
 
     private async Task<string> DownloadAsync(Uri uri, string fileName, Action<string> reportStatus)
